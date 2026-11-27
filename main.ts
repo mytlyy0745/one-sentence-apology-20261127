@@ -20,24 +20,46 @@ const text = readFileSync(entryPath, "utf8");
 const trimmed = text.trim();
 if (trimmed.length < GATE_MIN_CHARS || trimmed.length > GATE_MAX_CHARS) {
   throw new Error(
-    `entry must be ${GATE_MIN_CHARS}-${GATE_MAX_CHARS} characters, got ${trimmed.length}`,
+    `gate (length 1-200 chars): entry is ${trimmed.length} chars, outside 1-200`,
   );
 }
 if (trimmed !== text) {
-  throw new Error("entry must not have leading or trailing whitespace");
+  throw new Error(
+    "gate (no leading/trailing whitespace): entry has leading or trailing whitespace",
+  );
 }
 
 // Gate: one clean sentence — exactly one sentence terminator, at the end,
 // and no line breaks inside.
 if (/[\r\n]/.test(text)) {
-  throw new Error("entry must be a single line");
+  throw new Error("gate (single line): entry contains a line break");
 }
 const terminators = text.match(/[.!?]/g) ?? [];
 if (terminators.length !== 1 || !/[.!?]$/.test(text)) {
-  throw new Error("entry must be exactly one sentence");
+  throw new Error(
+    `gate (exactly one sentence): found ${terminators.length} sentence terminator(s), expected exactly 1 at the end`,
+  );
 }
 
 const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
-mkdirSync(outDir, { recursive: true });
-writeFileSync(join(outDir, "entry.txt"), text, "utf8");
-console.log(`wrote ${join(outDir, "entry.txt")} (${text.length} chars)`);
+const outPath = join(outDir, "entry.txt");
+try {
+  mkdirSync(outDir, { recursive: true });
+} catch (err) {
+  throw new Error(
+    `cannot create output dir ${outDir}: ${(err as Error).message}`,
+  );
+}
+try {
+  writeFileSync(outPath, text, "utf8");
+} catch (err) {
+  throw new Error(`cannot write ${outPath}: ${(err as Error).message}`);
+}
+// Read back and verify the written file is byte-identical to the entry.
+const written = readFileSync(outPath);
+if (!written.equals(Buffer.from(text, "utf8"))) {
+  throw new Error(
+    `verification failed: ${outPath} does not match entry.txt byte-for-byte`,
+  );
+}
+console.log(`wrote ${outPath} (${text.length} chars, verified byte-identical)`);
